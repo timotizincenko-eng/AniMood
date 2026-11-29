@@ -1,5 +1,6 @@
 package com.example.animood
 
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -253,6 +254,7 @@ private fun Poster(anime: Anime, modifier: Modifier = Modifier) {
 
 @Composable
 private fun AnimeDetailsScreen(anime: Anime, onBack: () -> Unit, onPlay: (String) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var streamUrl by remember(anime.id) { mutableStateOf("") }
     var inputError by remember { mutableStateOf(false) }
 
@@ -309,6 +311,30 @@ private fun AnimeDetailsScreen(anime: Anime, onBack: () -> Unit, onPlay: (String
         ) { Text("▶ Смотреть видео", color = Color.White) }
         Spacer(Modifier.height(14.dp))
         Text("Плеер принимает прямые видеопотоки. Ссылку на страницу сайта вместо ссылки на поток вставлять не нужно.", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(
+            onClick = {
+                val subject = Uri.encode("Запрос на официальную интеграцию AniMood")
+                val body = Uri.encode(
+                    "Здравствуйте!\n\n" +
+                        "Я разрабатываю бесплатное Android-приложение AniMood с каталогом аниме. " +
+                        "Хотелось бы узнать, есть ли у AnimeVost официальный API или разрешённый способ " +
+                        "ссылаться на страницы аниме либо встраивать ваш плеер.\n\n" +
+                        "Мы не планируем скачивать или хранить видео на своих серверах, копировать материалы " +
+                        "или брать плату за доступ. Готовы соблюдать ваши правила и условия.\n\n" +
+                        "Подскажите, возможно ли такое сотрудничество и какие требования нужно выполнить?\n\n" +
+                        "Спасибо!"
+                )
+                val emailIntent = Intent(
+                    Intent.ACTION_SENDTO,
+                    Uri.parse("mailto:staswebseo@mail.ru?subject=$subject&body=$body")
+                )
+                context.startActivity(emailIntent)
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Запросить разрешение AnimeVost")
+        }
     }
 }
 
@@ -376,9 +402,91 @@ private suspend fun loadPopularAnime(search: String): List<Anime> = withContext(
 }
 
 private const val ANILIST_QUERY = """
-    query ($search: String) {
+    query (${'
+          id
+          title { userPreferred english romaji }
+          coverImage { large }
+          description(asHtml: false)
+          episodes
+          averageScore
+          seasonYear
+        }
+      }
+    }
+"""
+
+private fun parseAnime(json: JSONObject?): Anime? {
+    if (json == null) return null
+    val id = json.optInt("id", -1)
+    if (id <= 0) return null
+    val titleObject = json.optJSONObject("title")
+    val title = titleObject?.stringOrNull("userPreferred")
+        ?: titleObject?.stringOrNull("english")
+        ?: titleObject?.stringOrNull("romaji")
+        ?: "Без названия"
+    val coverUrl = json.optJSONObject("coverImage")?.stringOrNull("large")
+    val description = json.stringOrNull("description").orEmpty()
+        .replace(Regex("<[^>]*>"), " ").replace(Regex("\\s+"), " ").trim()
+    return Anime(
+        id = id, title = title, coverUrl = coverUrl, description = description,
+        year = if (json.isNull("seasonYear")) null else json.optInt("seasonYear").takeIf { it > 0 },
+        episodes = if (json.isNull("episodes")) null else json.optInt("episodes").takeIf { it > 0 },
+        score = if (json.isNull("averageScore")) null else json.optInt("averageScore").takeIf { it > 0 }
+    )
+}
+
+private fun JSONObject.stringOrNull(key: String): String? {
+    if (isNull(key)) return null
+    return optString(key).takeIf { it.isNotBlank() && it != "null" }
+}
+
+private fun Anime.meta(): String = listOfNotNull(
+    year?.toString(), episodes?.let { "$it серий" }, score?.let { "★ $it" }
+).joinToString(" · ").ifBlank { "Аниме" }
+}search: String) {
       Page(page: 1, perPage: 18) {
-        media(type: ANIME, search: $search, isAdult: false, sort: POPULARITY_DESC) {
+        media(type: ANIME, search: ${'
+          id
+          title { userPreferred english romaji }
+          coverImage { large }
+          description(asHtml: false)
+          episodes
+          averageScore
+          seasonYear
+        }
+      }
+    }
+"""
+
+private fun parseAnime(json: JSONObject?): Anime? {
+    if (json == null) return null
+    val id = json.optInt("id", -1)
+    if (id <= 0) return null
+    val titleObject = json.optJSONObject("title")
+    val title = titleObject?.stringOrNull("userPreferred")
+        ?: titleObject?.stringOrNull("english")
+        ?: titleObject?.stringOrNull("romaji")
+        ?: "Без названия"
+    val coverUrl = json.optJSONObject("coverImage")?.stringOrNull("large")
+    val description = json.stringOrNull("description").orEmpty()
+        .replace(Regex("<[^>]*>"), " ").replace(Regex("\\s+"), " ").trim()
+    return Anime(
+        id = id, title = title, coverUrl = coverUrl, description = description,
+        year = if (json.isNull("seasonYear")) null else json.optInt("seasonYear").takeIf { it > 0 },
+        episodes = if (json.isNull("episodes")) null else json.optInt("episodes").takeIf { it > 0 },
+        score = if (json.isNull("averageScore")) null else json.optInt("averageScore").takeIf { it > 0 }
+    )
+}
+
+private fun JSONObject.stringOrNull(key: String): String? {
+    if (isNull(key)) return null
+    return optString(key).takeIf { it.isNotBlank() && it != "null" }
+}
+
+private fun Anime.meta(): String = listOfNotNull(
+    year?.toString(), episodes?.let { "$it серий" }, score?.let { "★ $it" }
+).joinToString(" · ").ifBlank { "Аниме" }
+}search, isAdult: false, sort: POPULARITY_DESC) {
           id
           title { userPreferred english romaji }
           coverImage { large }
