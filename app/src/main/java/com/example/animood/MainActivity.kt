@@ -335,6 +335,7 @@ private fun AnimeDetailsScreen(anime: Anime, onBack: () -> Unit, onPlay: (String
         ) {
             Text("Запросить разрешение AnimeVost")
         }
+
     }
 }
 
@@ -402,91 +403,9 @@ private suspend fun loadPopularAnime(search: String): List<Anime> = withContext(
 }
 
 private const val ANILIST_QUERY = """
-    query (${'
-          id
-          title { userPreferred english romaji }
-          coverImage { large }
-          description(asHtml: false)
-          episodes
-          averageScore
-          seasonYear
-        }
-      }
-    }
-"""
-
-private fun parseAnime(json: JSONObject?): Anime? {
-    if (json == null) return null
-    val id = json.optInt("id", -1)
-    if (id <= 0) return null
-    val titleObject = json.optJSONObject("title")
-    val title = titleObject?.stringOrNull("userPreferred")
-        ?: titleObject?.stringOrNull("english")
-        ?: titleObject?.stringOrNull("romaji")
-        ?: "Без названия"
-    val coverUrl = json.optJSONObject("coverImage")?.stringOrNull("large")
-    val description = json.stringOrNull("description").orEmpty()
-        .replace(Regex("<[^>]*>"), " ").replace(Regex("\\s+"), " ").trim()
-    return Anime(
-        id = id, title = title, coverUrl = coverUrl, description = description,
-        year = if (json.isNull("seasonYear")) null else json.optInt("seasonYear").takeIf { it > 0 },
-        episodes = if (json.isNull("episodes")) null else json.optInt("episodes").takeIf { it > 0 },
-        score = if (json.isNull("averageScore")) null else json.optInt("averageScore").takeIf { it > 0 }
-    )
-}
-
-private fun JSONObject.stringOrNull(key: String): String? {
-    if (isNull(key)) return null
-    return optString(key).takeIf { it.isNotBlank() && it != "null" }
-}
-
-private fun Anime.meta(): String = listOfNotNull(
-    year?.toString(), episodes?.let { "$it серий" }, score?.let { "★ $it" }
-).joinToString(" · ").ifBlank { "Аниме" }
-}search: String) {
+    query ($search: String) {
       Page(page: 1, perPage: 18) {
-        media(type: ANIME, search: ${'
-          id
-          title { userPreferred english romaji }
-          coverImage { large }
-          description(asHtml: false)
-          episodes
-          averageScore
-          seasonYear
-        }
-      }
-    }
-"""
-
-private fun parseAnime(json: JSONObject?): Anime? {
-    if (json == null) return null
-    val id = json.optInt("id", -1)
-    if (id <= 0) return null
-    val titleObject = json.optJSONObject("title")
-    val title = titleObject?.stringOrNull("userPreferred")
-        ?: titleObject?.stringOrNull("english")
-        ?: titleObject?.stringOrNull("romaji")
-        ?: "Без названия"
-    val coverUrl = json.optJSONObject("coverImage")?.stringOrNull("large")
-    val description = json.stringOrNull("description").orEmpty()
-        .replace(Regex("<[^>]*>"), " ").replace(Regex("\\s+"), " ").trim()
-    return Anime(
-        id = id, title = title, coverUrl = coverUrl, description = description,
-        year = if (json.isNull("seasonYear")) null else json.optInt("seasonYear").takeIf { it > 0 },
-        episodes = if (json.isNull("episodes")) null else json.optInt("episodes").takeIf { it > 0 },
-        score = if (json.isNull("averageScore")) null else json.optInt("averageScore").takeIf { it > 0 }
-    )
-}
-
-private fun JSONObject.stringOrNull(key: String): String? {
-    if (isNull(key)) return null
-    return optString(key).takeIf { it.isNotBlank() && it != "null" }
-}
-
-private fun Anime.meta(): String = listOfNotNull(
-    year?.toString(), episodes?.let { "$it серий" }, score?.let { "★ $it" }
-).joinToString(" · ").ifBlank { "Аниме" }
-}search, isAdult: false, sort: POPULARITY_DESC) {
+        media(type: ANIME, search: $search, isAdult: false, sort: POPULARITY_DESC) {
           id
           title { userPreferred english romaji }
           coverImage { large }
