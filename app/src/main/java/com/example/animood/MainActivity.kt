@@ -1,6 +1,8 @@
 package com.example.animood
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -43,7 +45,8 @@ private data class Anime(
     val description: String,
     val year: Int?,
     val episodes: Int?,
-    val score: Int?
+    val score: Int?,
+    val trailerUrl: String?
 )
 
 class MainActivity : ComponentActivity() {
@@ -254,6 +257,7 @@ private fun AppHeader() {
 
 @Composable
 private fun AnimeCard(anime: Anime) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -319,6 +323,18 @@ private fun AnimeCard(anime: Anime) {
                     maxLines = 4,
                     overflow = TextOverflow.Ellipsis
                 )
+
+                if (anime.trailerUrl != null) {
+                    OutlinedButton(
+                        onClick = {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(anime.trailerUrl))
+                            context.startActivity(intent)
+                        },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Text("Смотреть трейлер")
+                    }
+                }
             }
         }
     }
@@ -404,6 +420,10 @@ private const val ANILIST_QUERY = """
           episodes
           averageScore
           seasonYear
+          trailer {
+            id
+            site
+          }
         }
       }
     }
@@ -450,6 +470,18 @@ private fun parseAnime(json: JSONObject?): Anime? {
             null
         } else {
             json.optInt("averageScore").takeIf { it > 0 }
+        },
+        trailerUrl = json.optJSONObject("trailer")?.let { trailer ->
+            val id = trailer.stringOrNull("id")
+            val site = trailer.stringOrNull("site")
+            when {
+                id.isNullOrBlank() || site.isNullOrBlank() -> null
+                site.equals("youtube", ignoreCase = true) ->
+                    "https://www.youtube.com/watch?v=$id"
+                site.equals("dailymotion", ignoreCase = true) ->
+                    "https://www.dailymotion.com/video/$id"
+                else -> null
+            }
         }
     )
 }
