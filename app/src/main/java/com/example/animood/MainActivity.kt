@@ -74,6 +74,7 @@ private fun AniMoodApp() {
     var searchText by remember { mutableStateOf("") }
     var selectedAnime by remember { mutableStateOf<Anime?>(null) }
     var playingUrl by remember { mutableStateOf<String?>(null) }
+    var embeddedPlayer by remember { mutableStateOf<Pair<Uri, String>?>(null) }
 
     LaunchedEffect(retry, searchText) {
         loading = true
@@ -101,6 +102,11 @@ private fun AniMoodApp() {
     ) {
         Surface(Modifier.fillMaxSize(), color = Background) {
             when {
+                embeddedPlayer != null -> EmbeddedProviderPlayer(
+                    playerUri = embeddedPlayer!!.first,
+                    providerName = embeddedPlayer!!.second,
+                    onBack = { embeddedPlayer = null }
+                )
                 playingUrl != null -> VideoPlayerScreen(
                     url = playingUrl!!,
                     title = selectedAnime?.title ?: "Видео",
@@ -109,7 +115,8 @@ private fun AniMoodApp() {
                 selectedAnime != null -> AnimeDetailsScreen(
                     anime = selectedAnime!!,
                     onBack = { selectedAnime = null },
-                    onPlay = { playingUrl = it }
+                    onPlay = { playingUrl = it },
+                    onPlayEmbedded = { uri, provider -> embeddedPlayer = uri to provider }
                 )
                 else -> CatalogScreen(
                     animeList = animeList,
@@ -255,7 +262,12 @@ private fun Poster(anime: Anime, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun AnimeDetailsScreen(anime: Anime, onBack: () -> Unit, onPlay: (String) -> Unit) {
+private fun AnimeDetailsScreen(
+    anime: Anime,
+    onBack: () -> Unit,
+    onPlay: (String) -> Unit,
+    onPlayEmbedded: (Uri, String) -> Unit
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var streamUrl by remember(anime.id) { mutableStateOf("") }
     var inputError by remember { mutableStateOf(false) }
