@@ -403,9 +403,9 @@ private suspend fun loadPopularAnime(search: String): List<Anime> = withContext(
 }
 
 private const val ANILIST_QUERY = """
-    query ($search: String) {
+    query (\$search: String) {
       Page(page: 1, perPage: 18) {
-        media(type: ANIME, search: $search, isAdult: false, sort: POPULARITY_DESC) {
+        media(type: ANIME, search: \$search, isAdult: false, sort: POPULARITY_DESC) {
           id
           title { userPreferred english romaji }
           coverImage { large }
