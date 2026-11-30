@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -258,7 +260,7 @@ private fun AnimeDetailsScreen(anime: Anime, onBack: () -> Unit, onPlay: (String
     var streamUrl by remember(anime.id) { mutableStateOf("") }
     var inputError by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().padding(18.dp)) {
+    Column(Modifier.fillMaxSize().padding(18.dp).verticalScroll(rememberScrollState())) {
         TextButton(onClick = onBack) { Text("← Назад в каталог", color = Accent) }
         Row(verticalAlignment = Alignment.Top) {
             Poster(anime, Modifier.width(112.dp).height(158.dp))
