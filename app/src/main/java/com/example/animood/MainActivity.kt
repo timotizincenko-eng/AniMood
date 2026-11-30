@@ -272,46 +272,8 @@ private fun AnimeDetailsScreen(anime: Anime, onBack: () -> Unit, onPlay: (String
             }
         }
         Spacer(Modifier.height(24.dp))
-        Text("Воспроизведение", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Text("Вставь прямую ссылку на видео MP4 или HLS (.m3u8).", color = Muted, fontSize = 13.sp)
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = streamUrl,
-            onValueChange = { streamUrl = it; inputError = false },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("https://сервер/видео.m3u8") },
-            singleLine = false,
-            minLines = 2,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            shape = RoundedCornerShape(14.dp),
-            isError = inputError,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                cursorColor = Accent, focusedBorderColor = Accent,
-                unfocusedBorderColor = Muted, focusedContainerColor = CardSurface,
-                unfocusedContainerColor = CardSurface
-            )
-        )
-        if (inputError) {
-            Text("Укажи корректную ссылку, начинающуюся с http:// или https://", color = Pink, fontSize = 12.sp)
-        }
-        Spacer(Modifier.height(12.dp))
-        Button(
-            onClick = {
-                val parsed = Uri.parse(streamUrl.trim())
-                if (parsed.scheme in listOf("http", "https") && !parsed.host.isNullOrBlank()) {
-                    onPlay(streamUrl.trim())
-                } else {
-                    inputError = true
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = Accent)
-        ) { Text("▶ Смотреть видео", color = Color.White) }
+        EpisodePlaylistPanel(onPlay = onPlay)
         Spacer(Modifier.height(14.dp))
-        Text("Плеер принимает прямые видеопотоки. Ссылку на страницу сайта вместо ссылки на поток вставлять не нужно.", color = Muted, fontSize = 12.sp)
-        Spacer(Modifier.height(12.dp))
         OutlinedButton(
             onClick = {
                 val subject = Uri.encode("Запрос на официальную интеграцию AniMood")
