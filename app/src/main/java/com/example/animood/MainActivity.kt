@@ -278,6 +278,30 @@ private fun AnimeDetailsScreen(anime: Anime, onBack: () -> Unit, onPlay: (String
         Spacer(Modifier.height(14.dp))
         OutlinedButton(
             onClick = {
+                val subject = Uri.encode("AniMood — запрос партнёрского доступа к API")
+                val body = Uri.encode(
+                    "Здравствуйте!\n\n" +
+                        "Разрабатываю Android-приложение AniMood и изучаю возможность официальной интеграции с AniVibe. " +
+                        "Подскажите, пожалуйста, разрешено ли использовать ваш Partner API и встроенный плеер " +
+                        "в стороннем Android-приложении?\n\n" +
+                        "Также прошу уточнить условия использования, требования к атрибуции, ограничения и " +
+                        "необходимость отдельного согласования прав на видеоматериалы.\n\n" +
+                        "До получения подтверждения интеграция не будет включать воспроизведение материалов.\n\n" +
+                        "Спасибо!"
+                )
+                val emailIntent = Intent(
+                    Intent.ACTION_SENDTO,
+                    Uri.parse("mailto:admin@anivibe.pro?subject=$subject&body=$body")
+                )
+                context.startActivity(emailIntent)
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Запросить партнёрский доступ AniVibe")
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = {
                 val subject = Uri.encode("Запрос на официальную интеграцию AniMood")
                 val body = Uri.encode(
                     "Здравствуйте!\n\n" +
