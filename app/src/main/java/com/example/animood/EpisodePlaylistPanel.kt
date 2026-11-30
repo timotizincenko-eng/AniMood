@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -34,7 +32,10 @@ fun EpisodePlaylistPanel(onPlay: (String) -> Unit) {
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Список серий", style = MaterialTheme.typography.titleLarge)
-        Text("Добавляй ссылки на видео, которыми разрешено пользоваться. MP4 и HLS поддерживаются плеером.", style = MaterialTheme.typography.bodySmall)
+        Text(
+            "Добавляй ссылки на видео, которыми разрешено пользоваться. MP4 и HLS поддерживаются плеером.",
+            style = MaterialTheme.typography.bodySmall
+        )
         OutlinedTextField(
             value = title,
             onValueChange = { title = it },
@@ -54,11 +55,20 @@ fun EpisodePlaylistPanel(onPlay: (String) -> Unit) {
             onClick = {
                 val parsed = Uri.parse(url.trim())
                 if (parsed.scheme in listOf("http", "https") && !parsed.host.isNullOrBlank()) {
-                    playlist.add(PlaylistItem(playlist.size + 1, title.trim().ifBlank { "Серия ${playlist.size + 1}" }, url.trim()))
+                    val number = (playlist.maxOfOrNull { it.number } ?: 0) + 1
+                    playlist.add(
+                        PlaylistItem(
+                            number,
+                            title.trim().ifBlank { "Серия $number" },
+                            url.trim()
+                        )
+                    )
                     title = ""
                     url = ""
                     error = ""
-                } else error = "Введите корректную ссылку http или https."
+                } else {
+                    error = "Введите корректную ссылку http или https."
+                }
             },
             modifier = Modifier.fillMaxWidth()
         ) { Text("Добавить серию") }
@@ -66,15 +76,18 @@ fun EpisodePlaylistPanel(onPlay: (String) -> Unit) {
         if (playlist.isEmpty()) {
             Text("Плейлист пока пуст. Добавь ссылку для первой серии.", style = MaterialTheme.typography.bodySmall)
         } else {
-            LazyColumn(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(playlist, key = { it.number }) { item ->
-                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(item.label, style = MaterialTheme.typography.titleMedium)
-                            Text("Серия ${item.number}", style = MaterialTheme.typography.bodySmall)
-                        }
-                        TextButton(onClick = { onPlay(item.url) }) { Text("▶ Смотреть") }
+            // The parent details screen is already vertically scrollable; do not nest LazyColumn here.
+            playlist.forEach { item ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(item.label, style = MaterialTheme.typography.titleMedium)
+                        Text("Серия ${item.number}", style = MaterialTheme.typography.bodySmall)
                     }
+                    TextButton(onClick = { onPlay(item.url) }) { Text("▶ Смотреть") }
+                    TextButton(onClick = { playlist.remove(item) }) { Text("Удалить") }
                 }
             }
         }
