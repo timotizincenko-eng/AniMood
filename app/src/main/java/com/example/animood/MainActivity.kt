@@ -451,8 +451,8 @@ private suspend fun loadAniListStreamingEpisodes(animeId: Int): List<StreamingEp
     connection.setRequestProperty("Accept", "application/json")
     try {
         val query = """
-            query (${'
-              Media(id: ${'
+            query {
+              Media(id: $animeId, type: ANIME) {
                 streamingEpisodes {
                   title
                   thumbnail
