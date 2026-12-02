@@ -451,7 +451,360 @@ private suspend fun loadAniListStreamingEpisodes(animeId: Int): List<StreamingEp
     connection.setRequestProperty("Accept", "application/json")
     try {
         val query = """
-            query ($id: Int) {
+            query (${'
+              Media(id: ${'
+                streamingEpisodes {
+                  title
+                  thumbnail
+                  url
+                  site
+                }
+              }
+            }
+        """.trimIndent()
+        val body = JSONObject().put("query", query).put(
+            "variables", JSONObject().put("id", animeId)
+        ).toString()
+        connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        val status = connection.responseCode
+        val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+        val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        if (status !in 200..299) throw IOException("AniList HTTP $status")
+        val root = JSONObject(responseText)
+        val errors = root.optJSONArray("errors")
+        if (errors != null && errors.length() > 0) throw IOException("AniList streaming links query failed")
+        val media = root.optJSONObject("data")?.optJSONObject("Media")
+        val episodes = media?.optJSONArray("streamingEpisodes") ?: return@withContext emptyList()
+        val result = mutableListOf<StreamingEpisode>()
+        for (index in 0 until episodes.length()) {
+            val item = episodes.optJSONObject(index) ?: continue
+            val url = item.stringOrNull("url") ?: continue
+            val uri = Uri.parse(url)
+            if (!uri.scheme.equals("https", true) || uri.host.isNullOrBlank()) continue
+            result.add(
+                StreamingEpisode(
+                    title = item.stringOrNull("title") ?: "Эпизод ${index + 1}",
+                    site = item.stringOrNull("site") ?: "Внешний сервис",
+                    url = url,
+                    thumbnail = item.stringOrNull("thumbnail")
+                )
+            )
+        }
+        result
+    } finally {
+        connection.disconnect()
+    }
+}
+
+private suspend fun loadPopularAnime(search: String): List<Anime> = withContext(Dispatchers.IO) {
+    val connection = URL("https://graphql.anilist.co").openConnection() as HttpURLConnection
+    connection.requestMethod = "POST"
+    connection.connectTimeout = 15_000
+    connection.readTimeout = 20_000
+    connection.doOutput = true
+    connection.setRequestProperty("Content-Type", "application/json")
+    connection.setRequestProperty("Accept", "application/json")
+    try {
+        val body = JSONObject().put("query", ANILIST_QUERY).put(
+            "variables", JSONObject().put("search", search.ifBlank { JSONObject.NULL })
+        ).toString()
+        connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        val status = connection.responseCode
+        val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+        val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        if (status !in 200..299) throw IOException("Ошибка сети: $status")
+        val root = JSONObject(responseText)
+        val errors = root.optJSONArray("errors")
+        if (errors != null && errors.length() > 0) throw IOException("AniList вернул ошибку")
+        val media = root.getJSONObject("data").getJSONObject("Page").getJSONArray("media")
+        val result = mutableListOf<Anime>()
+        for (index in 0 until media.length()) parseAnime(media.optJSONObject(index))?.let { result.add(it) }
+        result
+    } finally {
+        connection.disconnect()
+    }
+}
+
+private const val ANILIST_QUERY = """
+    query (${'$'}search: String) {
+      Page(page: 1, perPage: 18) {
+        media(type: ANIME, search: ${'$'}search, isAdult: false, sort: POPULARITY_DESC) {
+          id
+          title { userPreferred english romaji }
+          coverImage { large }
+          description(asHtml: false)
+          episodes
+          averageScore
+          seasonYear
+        }
+      }
+    }
+"""
+
+private fun parseAnime(json: JSONObject?): Anime? {
+    if (json == null) return null
+    val id = json.optInt("id", -1)
+    if (id <= 0) return null
+    val titleObject = json.optJSONObject("title")
+    val title = titleObject?.stringOrNull("userPreferred")
+        ?: titleObject?.stringOrNull("english")
+        ?: titleObject?.stringOrNull("romaji")
+        ?: "Без названия"
+    val coverUrl = json.optJSONObject("coverImage")?.stringOrNull("large")
+    val description = json.stringOrNull("description").orEmpty()
+        .replace(Regex("<[^>]*>"), " ").replace(Regex("\\s+"), " ").trim()
+    return Anime(
+        id = id, title = title, coverUrl = coverUrl, description = description,
+        year = if (json.isNull("seasonYear")) null else json.optInt("seasonYear").takeIf { it > 0 },
+        episodes = if (json.isNull("episodes")) null else json.optInt("episodes").takeIf { it > 0 },
+        score = if (json.isNull("averageScore")) null else json.optInt("averageScore").takeIf { it > 0 }
+    )
+}
+
+private fun JSONObject.stringOrNull(key: String): String? {
+    if (isNull(key)) return null
+    return optString(key).takeIf { it.isNotBlank() && it != "null" }
+}
+
+private fun Anime.meta(): String = listOfNotNull(
+    year?.toString(), episodes?.let { "$it серий" }, score?.let { "★ $it" }
+).joinToString(" · ").ifBlank { "Аниме" }
+}id: Int) {
+              Media(id: $id, type: ANIME) {
+                streamingEpisodes {
+                  title
+                  thumbnail
+                  url
+                  site
+                }
+              }
+            }
+        """.trimIndent()
+        val body = JSONObject().put("query", query).put(
+            "variables", JSONObject().put("id", animeId)
+        ).toString()
+        connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        val status = connection.responseCode
+        val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+        val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        if (status !in 200..299) throw IOException("AniList HTTP $status")
+        val root = JSONObject(responseText)
+        val errors = root.optJSONArray("errors")
+        if (errors != null && errors.length() > 0) throw IOException("AniList streaming links query failed")
+        val media = root.optJSONObject("data")?.optJSONObject("Media")
+        val episodes = media?.optJSONArray("streamingEpisodes") ?: return@withContext emptyList()
+        val result = mutableListOf<StreamingEpisode>()
+        for (index in 0 until episodes.length()) {
+            val item = episodes.optJSONObject(index) ?: continue
+            val url = item.stringOrNull("url") ?: continue
+            val uri = Uri.parse(url)
+            if (!uri.scheme.equals("https", true) || uri.host.isNullOrBlank()) continue
+            result.add(
+                StreamingEpisode(
+                    title = item.stringOrNull("title") ?: "Эпизод ${index + 1}",
+                    site = item.stringOrNull("site") ?: "Внешний сервис",
+                    url = url,
+                    thumbnail = item.stringOrNull("thumbnail")
+                )
+            )
+        }
+        result
+    } finally {
+        connection.disconnect()
+    }
+}
+
+private suspend fun loadPopularAnime(search: String): List<Anime> = withContext(Dispatchers.IO) {
+    val connection = URL("https://graphql.anilist.co").openConnection() as HttpURLConnection
+    connection.requestMethod = "POST"
+    connection.connectTimeout = 15_000
+    connection.readTimeout = 20_000
+    connection.doOutput = true
+    connection.setRequestProperty("Content-Type", "application/json")
+    connection.setRequestProperty("Accept", "application/json")
+    try {
+        val body = JSONObject().put("query", ANILIST_QUERY).put(
+            "variables", JSONObject().put("search", search.ifBlank { JSONObject.NULL })
+        ).toString()
+        connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        val status = connection.responseCode
+        val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+        val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        if (status !in 200..299) throw IOException("Ошибка сети: $status")
+        val root = JSONObject(responseText)
+        val errors = root.optJSONArray("errors")
+        if (errors != null && errors.length() > 0) throw IOException("AniList вернул ошибку")
+        val media = root.getJSONObject("data").getJSONObject("Page").getJSONArray("media")
+        val result = mutableListOf<Anime>()
+        for (index in 0 until media.length()) parseAnime(media.optJSONObject(index))?.let { result.add(it) }
+        result
+    } finally {
+        connection.disconnect()
+    }
+}
+
+private const val ANILIST_QUERY = """
+    query (${'$'}search: String) {
+      Page(page: 1, perPage: 18) {
+        media(type: ANIME, search: ${'$'}search, isAdult: false, sort: POPULARITY_DESC) {
+          id
+          title { userPreferred english romaji }
+          coverImage { large }
+          description(asHtml: false)
+          episodes
+          averageScore
+          seasonYear
+        }
+      }
+    }
+"""
+
+private fun parseAnime(json: JSONObject?): Anime? {
+    if (json == null) return null
+    val id = json.optInt("id", -1)
+    if (id <= 0) return null
+    val titleObject = json.optJSONObject("title")
+    val title = titleObject?.stringOrNull("userPreferred")
+        ?: titleObject?.stringOrNull("english")
+        ?: titleObject?.stringOrNull("romaji")
+        ?: "Без названия"
+    val coverUrl = json.optJSONObject("coverImage")?.stringOrNull("large")
+    val description = json.stringOrNull("description").orEmpty()
+        .replace(Regex("<[^>]*>"), " ").replace(Regex("\\s+"), " ").trim()
+    return Anime(
+        id = id, title = title, coverUrl = coverUrl, description = description,
+        year = if (json.isNull("seasonYear")) null else json.optInt("seasonYear").takeIf { it > 0 },
+        episodes = if (json.isNull("episodes")) null else json.optInt("episodes").takeIf { it > 0 },
+        score = if (json.isNull("averageScore")) null else json.optInt("averageScore").takeIf { it > 0 }
+    )
+}
+
+private fun JSONObject.stringOrNull(key: String): String? {
+    if (isNull(key)) return null
+    return optString(key).takeIf { it.isNotBlank() && it != "null" }
+}
+
+private fun Anime.meta(): String = listOfNotNull(
+    year?.toString(), episodes?.let { "$it серий" }, score?.let { "★ $it" }
+).joinToString(" · ").ifBlank { "Аниме" }
+}id, type: ANIME) {
+                streamingEpisodes {
+                  title
+                  thumbnail
+                  url
+                  site
+                }
+              }
+            }
+        """.trimIndent()
+        val body = JSONObject().put("query", query).put(
+            "variables", JSONObject().put("id", animeId)
+        ).toString()
+        connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        val status = connection.responseCode
+        val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+        val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        if (status !in 200..299) throw IOException("AniList HTTP $status")
+        val root = JSONObject(responseText)
+        val errors = root.optJSONArray("errors")
+        if (errors != null && errors.length() > 0) throw IOException("AniList streaming links query failed")
+        val media = root.optJSONObject("data")?.optJSONObject("Media")
+        val episodes = media?.optJSONArray("streamingEpisodes") ?: return@withContext emptyList()
+        val result = mutableListOf<StreamingEpisode>()
+        for (index in 0 until episodes.length()) {
+            val item = episodes.optJSONObject(index) ?: continue
+            val url = item.stringOrNull("url") ?: continue
+            val uri = Uri.parse(url)
+            if (!uri.scheme.equals("https", true) || uri.host.isNullOrBlank()) continue
+            result.add(
+                StreamingEpisode(
+                    title = item.stringOrNull("title") ?: "Эпизод ${index + 1}",
+                    site = item.stringOrNull("site") ?: "Внешний сервис",
+                    url = url,
+                    thumbnail = item.stringOrNull("thumbnail")
+                )
+            )
+        }
+        result
+    } finally {
+        connection.disconnect()
+    }
+}
+
+private suspend fun loadPopularAnime(search: String): List<Anime> = withContext(Dispatchers.IO) {
+    val connection = URL("https://graphql.anilist.co").openConnection() as HttpURLConnection
+    connection.requestMethod = "POST"
+    connection.connectTimeout = 15_000
+    connection.readTimeout = 20_000
+    connection.doOutput = true
+    connection.setRequestProperty("Content-Type", "application/json")
+    connection.setRequestProperty("Accept", "application/json")
+    try {
+        val body = JSONObject().put("query", ANILIST_QUERY).put(
+            "variables", JSONObject().put("search", search.ifBlank { JSONObject.NULL })
+        ).toString()
+        connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        val status = connection.responseCode
+        val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+        val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        if (status !in 200..299) throw IOException("Ошибка сети: $status")
+        val root = JSONObject(responseText)
+        val errors = root.optJSONArray("errors")
+        if (errors != null && errors.length() > 0) throw IOException("AniList вернул ошибку")
+        val media = root.getJSONObject("data").getJSONObject("Page").getJSONArray("media")
+        val result = mutableListOf<Anime>()
+        for (index in 0 until media.length()) parseAnime(media.optJSONObject(index))?.let { result.add(it) }
+        result
+    } finally {
+        connection.disconnect()
+    }
+}
+
+private const val ANILIST_QUERY = """
+    query (${'$'}search: String) {
+      Page(page: 1, perPage: 18) {
+        media(type: ANIME, search: ${'$'}search, isAdult: false, sort: POPULARITY_DESC) {
+          id
+          title { userPreferred english romaji }
+          coverImage { large }
+          description(asHtml: false)
+          episodes
+          averageScore
+          seasonYear
+        }
+      }
+    }
+"""
+
+private fun parseAnime(json: JSONObject?): Anime? {
+    if (json == null) return null
+    val id = json.optInt("id", -1)
+    if (id <= 0) return null
+    val titleObject = json.optJSONObject("title")
+    val title = titleObject?.stringOrNull("userPreferred")
+        ?: titleObject?.stringOrNull("english")
+        ?: titleObject?.stringOrNull("romaji")
+        ?: "Без названия"
+    val coverUrl = json.optJSONObject("coverImage")?.stringOrNull("large")
+    val description = json.stringOrNull("description").orEmpty()
+        .replace(Regex("<[^>]*>"), " ").replace(Regex("\\s+"), " ").trim()
+    return Anime(
+        id = id, title = title, coverUrl = coverUrl, description = description,
+        year = if (json.isNull("seasonYear")) null else json.optInt("seasonYear").takeIf { it > 0 },
+        episodes = if (json.isNull("episodes")) null else json.optInt("episodes").takeIf { it > 0 },
+        score = if (json.isNull("averageScore")) null else json.optInt("averageScore").takeIf { it > 0 }
+    )
+}
+
+private fun JSONObject.stringOrNull(key: String): String? {
+    if (isNull(key)) return null
+    return optString(key).takeIf { it.isNotBlank() && it != "null" }
+}
+
+private fun Anime.meta(): String = listOfNotNull(
+    year?.toString(), episodes?.let { "$it серий" }, score?.let { "★ $it" }
+).joinToString(" · ").ifBlank { "Аниме" }
+}id: Int) {
               Media(id: $id, type: ANIME) {
                 streamingEpisodes {
                   title
