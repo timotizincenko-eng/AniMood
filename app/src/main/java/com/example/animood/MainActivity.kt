@@ -462,9 +462,7 @@ private suspend fun loadAniListStreamingEpisodes(animeId: Int): List<StreamingEp
               }
             }
         """.trimIndent()
-        val body = JSONObject().put("query", query).put(
-            "variables", JSONObject().put("id", animeId)
-        ).toString()
+        val body = JSONObject().put("query", query).toString()
         connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
         val status = connection.responseCode
         val stream = if (status in 200..299) connection.inputStream else connection.errorStream
