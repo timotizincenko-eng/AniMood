@@ -58,6 +58,13 @@ private data class Anime(
     val score: Int?
 )
 
+private data class StreamingEpisode(
+    val title: String,
+    val site: String,
+    val url: String,
+    val thumbnail: String?
+)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -269,8 +276,24 @@ private fun AnimeDetailsScreen(
     onPlayEmbedded: (Uri, String) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var streamUrl by remember(anime.id) { mutableStateOf("") }
-    var inputError by remember { mutableStateOf(false) }
+    var streamingEpisodes by remember(anime.id) { mutableStateOf<List<StreamingEpisode>>(emptyList()) }
+    var streamingLoading by remember(anime.id) { mutableStateOf(true) }
+    var streamingError by remember(anime.id) { mutableStateOf(false) }
+
+    LaunchedEffect(anime.id) {
+        streamingLoading = true
+        streamingError = false
+        try {
+            streamingEpisodes = loadAniListStreamingEpisodes(anime.id)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            streamingError = true
+            streamingEpisodes = emptyList()
+        } finally {
+            streamingLoading = false
+        }
+    }
 
     Column(Modifier.fillMaxSize().padding(18.dp).verticalScroll(rememberScrollState())) {
         TextButton(onClick = onBack) { Text("← Назад в каталог", color = Accent) }
@@ -286,6 +309,51 @@ private fun AnimeDetailsScreen(
             }
         }
         Spacer(Modifier.height(24.dp))
+        Text("Где посмотреть", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
+        when {
+            streamingLoading -> Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CircularProgressIndicator(color = Accent, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                Text("Ищем ссылки на просмотр…", color = Muted)
+            }
+            streamingError -> Text(
+                "Не удалось получить ссылки от AniList. Проверь интернет и открой карточку ещё раз.",
+                color = Muted,
+                fontSize = 13.sp
+            )
+            streamingEpisodes.isEmpty() -> Text(
+                "AniList пока не содержит ссылок на просмотр этого аниме. Для этого тайтла внешние ссылки не опубликованы.",
+                color = Muted,
+                fontSize = 13.sp
+            )
+            else -> streamingEpisodes.forEach { episode ->
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(episode.url)))
+                    },
+                    colors = CardDefaults.cardColors(containerColor = CardSurface),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(episode.title.ifBlank { "Смотреть на ${episode.site}" }, color = Color.White, fontWeight = FontWeight.Medium)
+                            Text(episode.site, color = Accent, fontSize = 12.sp)
+                        }
+                        Text("Открыть ↗", color = Pink, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("Своя ссылка на видео", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
         EpisodePlaylistPanel(onPlay = onPlay)
         Spacer(Modifier.height(14.dp))
         OutlinedButton(
@@ -370,6 +438,61 @@ private fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit) {
         )
         Spacer(Modifier.height(12.dp))
         Text("Если видео не запускается, проверь, что ссылка ведёт прямо на MP4 или HLS-поток и доступна без авторизации.", color = Muted, fontSize = 12.sp)
+    }
+}
+
+private suspend fun loadAniListStreamingEpisodes(animeId: Int): List<StreamingEpisode> = withContext(Dispatchers.IO) {
+    val connection = URL("https://graphql.anilist.co").openConnection() as HttpURLConnection
+    connection.requestMethod = "POST"
+    connection.connectTimeout = 15_000
+    connection.readTimeout = 20_000
+    connection.doOutput = true
+    connection.setRequestProperty("Content-Type", "application/json")
+    connection.setRequestProperty("Accept", "application/json")
+    try {
+        val query = """
+            query ($id: Int) {
+              Media(id: $id, type: ANIME) {
+                streamingEpisodes {
+                  title
+                  thumbnail
+                  url
+                  site
+                }
+              }
+            }
+        """.trimIndent()
+        val body = JSONObject().put("query", query).put(
+            "variables", JSONObject().put("id", animeId)
+        ).toString()
+        connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        val status = connection.responseCode
+        val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+        val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        if (status !in 200..299) throw IOException("AniList HTTP $status")
+        val root = JSONObject(responseText)
+        val errors = root.optJSONArray("errors")
+        if (errors != null && errors.length() > 0) throw IOException("AniList streaming links query failed")
+        val media = root.optJSONObject("data")?.optJSONObject("Media")
+        val episodes = media?.optJSONArray("streamingEpisodes") ?: return@withContext emptyList()
+        val result = mutableListOf<StreamingEpisode>()
+        for (index in 0 until episodes.length()) {
+            val item = episodes.optJSONObject(index) ?: continue
+            val url = item.stringOrNull("url") ?: continue
+            val uri = Uri.parse(url)
+            if (!uri.scheme.equals("https", true) || uri.host.isNullOrBlank()) continue
+            result.add(
+                StreamingEpisode(
+                    title = item.stringOrNull("title") ?: "Эпизод ${index + 1}",
+                    site = item.stringOrNull("site") ?: "Внешний сервис",
+                    url = url,
+                    thumbnail = item.stringOrNull("thumbnail")
+                )
+            )
+        }
+        result
+    } finally {
+        connection.disconnect()
     }
 }
 
