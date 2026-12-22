@@ -567,4 +567,3 @@ private fun JSONObject.stringOrNull(key: String): String? {
 private fun Anime.meta(): String = listOfNotNull(
     year?.toString(), episodes?.let { "$it серий" }, score?.let { "★ $it" }
 ).joinToString(" · ").ifBlank { "Аниме" }
-}
